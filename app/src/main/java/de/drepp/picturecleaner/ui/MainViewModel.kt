@@ -9,6 +9,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.imageLoader
 import de.drepp.picturecleaner.classify.ClipClassifier
+import de.drepp.picturecleaner.classify.DetectedFace
+import de.drepp.picturecleaner.classify.FaceCluster
+import de.drepp.picturecleaner.classify.FaceClustering
+import de.drepp.picturecleaner.classify.FaceVerdict
+import de.drepp.picturecleaner.classify.Faces
 import de.drepp.picturecleaner.classify.Ranker
 import de.drepp.picturecleaner.classify.Scoring
 import de.drepp.picturecleaner.classify.toBytes
@@ -17,6 +22,7 @@ import de.drepp.picturecleaner.data.AppDatabase
 import de.drepp.picturecleaner.data.ImageEntry
 import de.drepp.picturecleaner.data.ImageState
 import de.drepp.picturecleaner.data.Label
+import de.drepp.picturecleaner.data.OwnerFace
 import de.drepp.picturecleaner.files.Quarantine
 import de.drepp.picturecleaner.files.SourceScope
 import de.drepp.picturecleaner.files.Sources
@@ -43,10 +49,14 @@ data class ScanSummary(
 
 data class ModelInfo(val junk: Int = 0, val keep: Int = 0, val reference: Int = 0, val personalWeight: Float = 0f)
 
+/** Кластер лиц, предложенный при зачислении: id для выбора + фото-примеры. */
+data class EnrollCandidate(val id: Int, val samplePaths: List<String>, val faceCount: Int)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.get(app)
     private val dao = db.images()
     private val labels = db.labels()
+    private val ownerFaces = db.ownerFaces()
     private val quarantine = Quarantine(app)
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val scoring = Scoring.get(app)
@@ -60,11 +70,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val message = MutableStateFlow<String?>(null)
     private val personalWeight = scoring.personalWeight
 
+    val scanCamera = MutableStateFlow(prefs.getBoolean(KEY_SCAN_CAMERA, false))
+    val ownerFaceCount: StateFlow<Int> =
+        ownerFaces.observeCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /** Кластеры, ждущие ответа «это ты?». Пусто — экрана зачисления нет. */
+    val enrollCandidates = MutableStateFlow<List<EnrollCandidate>>(emptyList())
+    private var pendingClusters: List<FaceCluster> = emptyList()
+
     val summary: StateFlow<ScanSummary> = combine(
-        dao.observeScored(), dao.observeKeptCount(), dao.observeMissingEmbeddings(), threshold,
-    ) { scored, kept, missing, t ->
+        dao.observeScored(), dao.observeKeptCount(), dao.observeMissingEmbeddings(), threshold, dao.observeOwnerSolo(),
+    ) { scored, kept, missing, t, solo ->
+        // Сольные селфи владельца — кандидаты по лицевому правилу независимо от CLIP-балла.
         val hits = scored.filter { it.score >= t }
-        ScanSummary(scored.size, hits.size, hits.sumOf { it.sizeBytes }, kept, missing)
+        val soloBelow = solo.filter { it.score < t }
+        val candidates = hits.size + soloBelow.size
+        val bytes = hits.sumOf { it.sizeBytes } + soloBelow.sumOf { it.sizeBytes }
+        ScanSummary(scored.size, candidates, bytes, kept, missing)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ScanSummary())
 
     val modelInfo: StateFlow<ModelInfo> = combine(labels.observeCounts(), labels.observeReferenceCount(), personalWeight) { counts, reference, w ->
@@ -94,6 +116,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setIncludeSent(value: Boolean) = updateScope(scope.value.copy(includeSent = value))
 
+    fun setScanCamera(value: Boolean) {
+        scanCamera.value = value
+        prefs.edit().putBoolean(KEY_SCAN_CAMERA, value).apply()
+        // Выключили — забываем сольные селфи: возвращаем из карантина и стираем записи.
+        if (!value) runBusy { purgeOwnerSolo() }
+    }
+
+    /**
+     * Зачисление «это я»: прогоняет лица камеры, кластеризует и показывает
+     * самые частые лица для подтверждения. Пока ответа нет — [enrollCandidates].
+     */
+    fun enroll() = runBusy {
+        if (!Faces.available(getApplication())) {
+            message.value = str(R.string.selfie_model_missing)
+            return@runBusy
+        }
+        val photos = Sources.listCameraPhotos().shuffled().take(ENROLL_SCAN_LIMIT)
+        val found = mutableListOf<DetectedFace>()
+        Faces(getApplication()).use { faces ->
+            photos.forEachIndexed { i, file ->
+                progress.value = Progress(R.string.progress_enroll, i, photos.size)
+                runCatching { faces.facesOf(file) }.getOrDefault(emptyList())
+                    .forEach { found += DetectedFace(it, file.path) }
+            }
+        }
+        val clusters = FaceClustering.cluster(found)
+            .filter { it.size >= ENROLL_MIN_CLUSTER }
+            .take(ENROLL_SHOW)
+        pendingClusters = clusters
+        enrollCandidates.value = clusters.mapIndexed { i, c -> EnrollCandidate(i, c.samplePaths, c.size) }
+        if (clusters.isEmpty()) message.value = str(R.string.enroll_none)
+    }
+
+    /** Пользователь выбрал среди предложенных кластеров свои лица. */
+    fun confirmEnroll(ids: Set<Int>) = runBusy {
+        val chosen = pendingClusters.filterIndexed { i, _ -> i in ids }
+        ownerFaces.clear()
+        val stored = chosen.flatMap { cluster ->
+            (listOf(cluster.medoid) + cluster.members).distinct().take(OWNER_FACES_PER_CLUSTER)
+                .map { OwnerFace(embedding = it.toBytes()) }
+        }
+        ownerFaces.insertAll(stored)
+        pendingClusters = emptyList()
+        enrollCandidates.value = emptyList()
+        message.value = if (stored.isEmpty()) str(R.string.enroll_none) else str(R.string.enroll_done, stored.size)
+    }
+
+    fun cancelEnroll() {
+        pendingClusters = emptyList()
+        enrollCandidates.value = emptyList()
+    }
+
     private fun updateScope(value: SourceScope) {
         val narrowed = (scope.value.includePrivate && !value.includePrivate) || (scope.value.includeSent && !value.includeSent)
         scope.value = value
@@ -105,13 +179,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun scan() = runBusy {
+        val soloPaths = scanCameraSelfies()
+
         val known = dao.knownPaths().toHashSet()
         val newFiles = Sources.listImages(scope.value).filter { it.path !in known }
         val missing = dao.withoutEmbedding().filter { File(it.currentPath).exists() }
         val labeled = labels.all().map { it.originalPath }.toHashSet()
         val haveReferences = labeled.count(Sources::isReference)
         val references = Sources.listReferencePhotos()
-            .filter { it.path !in labeled }
+            .filter { it.path !in labeled && it.path !in soloPaths }
             .shuffled()
             .take((REFERENCE_PHOTOS - haveReferences).coerceAtLeast(0))
         val total = newFiles.size + missing.size + references.size
@@ -164,6 +240,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         rescoreAll()
         message.value = str(R.string.msg_checked, total)
+    }
+
+    /**
+     * Проход по DCIM/Camera: сольные селфи владельца заносятся в `images` как
+     * кандидаты (`ownerSolo = true`), с CLIP-эмбеддингом для дообучения на
+     * «Удалить»/«Вернуть». Возвращает пути найденных сольных селфи, чтобы
+     * исключить их из образцов «оставить». Пусто, если выключено или нет эталона.
+     */
+    private suspend fun scanCameraSelfies(): Set<String> {
+        if (!scanCamera.value || !Faces.available(getApplication())) return emptySet()
+        val owners = ownerFaces.all()
+        if (owners.isEmpty()) return emptySet()
+        val known = dao.knownPaths().toHashSet()
+        val photos = Sources.listCameraPhotos().filter { it.path !in known }
+        if (photos.isEmpty()) return dao.ownerSoloPaths().toHashSet()
+
+        val solo = mutableListOf<File>()
+        Faces(getApplication()).use { faces ->
+            photos.forEachIndexed { i, file ->
+                progress.value = Progress(R.string.progress_selfies, i, photos.size)
+                if (runCatching { faces.verdict(file, owners, selfieThreshold) }.getOrNull() == FaceVerdict.OWNER_SOLO) {
+                    solo += file
+                }
+            }
+        }
+        if (solo.isNotEmpty()) {
+            ClipClassifier(getApplication()).use { classifier ->
+                solo.chunked(BATCH).forEach { batch ->
+                    val entries = batch.map { file ->
+                        val embedding = runCatching { classifier.embed(file) }.getOrNull()
+                        ImageEntry(
+                            originalPath = file.path,
+                            currentPath = file.path,
+                            sizeBytes = file.length(),
+                            score = embedding?.let { 0f } ?: UNREADABLE,
+                            state = ImageState.SCORED,
+                            embedding = embedding?.toBytes(),
+                            ownerSolo = true,
+                        )
+                    }
+                    dao.insertAll(entries)
+                }
+            }
+        }
+        return dao.ownerSoloPaths().toHashSet()
+    }
+
+    /** Выключили селфи камеры: возвращаем из карантина и забываем записи. */
+    private suspend fun purgeOwnerSolo() {
+        val entries = dao.all().filter { it.ownerSolo }
+        for (entry in entries) {
+            if (entry.state == ImageState.QUARANTINED && entry.currentPath != entry.originalPath) {
+                val current = File(entry.currentPath)
+                if (current.exists() && quarantine.moveBack(current, entry.originalPath) == null) continue
+            }
+            dao.delete(entry.id)
+            labels.delete(entry.originalPath)
+        }
+        getApplication<Application>().imageLoader.diskCache?.clear()
+        getApplication<Application>().imageLoader.memoryCache?.clear()
     }
 
     fun moveCandidates() = runBusy {
@@ -305,12 +441,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val selfieThreshold: Float get() = prefs.getFloat(KEY_SELFIE_THRESHOLD, Faces.DEFAULT_THRESHOLD)
+
     companion object {
         const val DEFAULT_THRESHOLD = 0.8f
         private const val REFERENCE_PHOTOS = 300
         const val UNREADABLE = -1f
         private const val BATCH = 16
         private const val KEY_THRESHOLD = "threshold_v2"
+        private const val KEY_SCAN_CAMERA = "scanCamera"
+        private const val KEY_SELFIE_THRESHOLD = "selfieThreshold"
+        private const val ENROLL_SCAN_LIMIT = 500
+        private const val ENROLL_MIN_CLUSTER = 3
+        private const val ENROLL_SHOW = 3
+        private const val OWNER_FACES_PER_CLUSTER = 8
     }
 }
 

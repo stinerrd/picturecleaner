@@ -77,11 +77,15 @@ fun ScanScreen(
     includeDocuments: Boolean,
     scope: SourceScope,
     hasLockedChats: Boolean,
+    scanCamera: Boolean,
+    ownerFaceCount: Int,
     busy: Boolean,
     onThreshold: (Float) -> Unit,
     onIncludeDocuments: (Boolean) -> Unit,
     onIncludePrivate: (Boolean) -> Unit,
     onIncludeSent: (Boolean) -> Unit,
+    onScanCamera: (Boolean) -> Unit,
+    onEnroll: () -> Unit,
     onScan: () -> Unit,
     onMove: () -> Unit,
 ) {
@@ -119,6 +123,24 @@ fun ScanScreen(
         if (scope.includePrivate) {
             Text(stringResource(R.string.scan_private_hint), style = MaterialTheme.typography.bodySmall)
         }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.selfie_switch), modifier = Modifier.weight(1f))
+            Switch(checked = scanCamera, onCheckedChange = onScanCamera, enabled = !busy)
+        }
+        if (scanCamera) {
+            Text(stringResource(R.string.selfie_hint), style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (ownerFaceCount > 0) stringResource(R.string.selfie_enrolled, ownerFaceCount)
+                else stringResource(R.string.selfie_not_enrolled),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ownerFaceCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+            )
+            OutlinedButton(onClick = onEnroll, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (ownerFaceCount > 0) R.string.selfie_reenroll_button else R.string.selfie_enroll_button))
+            }
+        }
+
         Text(
             if (model.junk + model.keep == 0) stringResource(R.string.model_untrained)
             else stringResource(R.string.model_stats, model.junk, model.keep, model.reference, (model.personalWeight * 100).toInt()) +
@@ -272,6 +294,59 @@ fun QuarantineScreen(
             },
         )
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun EnrollDialog(
+    candidates: List<EnrollCandidate>,
+    busy: Boolean,
+    onConfirm: (Set<Int>) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var chosen by remember { mutableStateOf(emptySet<Int>()) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.enroll_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.enroll_text), style = MaterialTheme.typography.bodySmall)
+                candidates.forEach { candidate ->
+                    val selected = candidate.id in chosen
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary) else Modifier)
+                            .combinedClickable(
+                                onClick = { chosen = if (selected) chosen - candidate.id else chosen + candidate.id },
+                                onLongClick = {},
+                            )
+                            .padding(4.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            candidate.samplePaths.take(4).forEach { path ->
+                                AsyncImage(
+                                    model = File(path),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.weight(1f).aspectRatio(1f),
+                                )
+                            }
+                        }
+                        Text(stringResource(R.string.enroll_faces_count, candidate.faceCount), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(chosen) }, enabled = !busy && chosen.isNotEmpty()) {
+                Text(stringResource(R.string.enroll_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable

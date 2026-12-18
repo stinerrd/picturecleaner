@@ -79,7 +79,10 @@ object Sources {
 
     fun isReference(path: String): Boolean = path.startsWith(referenceFolder.path + "/")
 
-    fun listReferencePhotos(): List<File> = referenceFolder.listFiles()
+    fun listReferencePhotos(): List<File> = listCameraPhotos()
+
+    /** Фото (не видео) из DCIM/Camera — источник эталонов «оставить» и сольных селфи. */
+    fun listCameraPhotos(): List<File> = referenceFolder.listFiles()
         ?.filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in imageExtensions }
         .orEmpty()
 

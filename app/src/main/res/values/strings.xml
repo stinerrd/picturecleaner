@@ -60,4 +60,21 @@
     <string name="share_no_access">Open Picture Cleaner first and grant file access</string>
     <string name="share_nothing">No files</string>
     <string name="share_excluded">skipped from locked chats/sent: %1$d</string>
+
+    <string name="progress_enroll">Looking for your face</string>
+    <string name="progress_selfies">My solo selfies</string>
+
+    <string name="selfie_switch">Also treat my solo selfies in Camera as junk</string>
+    <string name="selfie_hint">Only photos from DCIM/Camera with exactly one face — yours. Photos with other people are left alone.</string>
+    <string name="selfie_enroll_button">Teach it my face</string>
+    <string name="selfie_reenroll_button">Re-teach my face</string>
+    <string name="selfie_enrolled">My face is set (%1$d samples). Solo selfies join the candidates after a check.</string>
+    <string name="selfie_not_enrolled">Teach the app your face: it picks the most frequent faces from your camera and asks which one is you.</string>
+    <string name="enroll_title">Which one is you?</string>
+    <string name="enroll_text">Pick the photos of yourself. Tap to select, then confirm.</string>
+    <string name="enroll_faces_count">%1$d photos</string>
+    <string name="enroll_confirm">This is me</string>
+    <string name="enroll_none">No frequent face found in the camera.</string>
+    <string name="enroll_done">Face saved: %1$d samples.</string>
+    <string name="selfie_model_missing">Face model is not bundled in this build. Rebuild with the model to use selfies.</string>
 </resources>

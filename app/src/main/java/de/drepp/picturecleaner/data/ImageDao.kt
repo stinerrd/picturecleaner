@@ -28,8 +28,14 @@ interface ImageDao {
     @Query("SELECT score, sizeBytes FROM images WHERE state = 'SCORED'")
     fun observeScored(): Flow<List<ScoreRow>>
 
-    @Query("SELECT * FROM images WHERE state = 'SCORED' AND score >= :threshold")
+    @Query("SELECT score, sizeBytes FROM images WHERE state = 'SCORED' AND ownerSolo = 1")
+    fun observeOwnerSolo(): Flow<List<ScoreRow>>
+
+    @Query("SELECT * FROM images WHERE state = 'SCORED' AND (score >= :threshold OR ownerSolo = 1)")
     suspend fun candidates(threshold: Float): List<ImageEntry>
+
+    @Query("SELECT originalPath FROM images WHERE ownerSolo = 1")
+    suspend fun ownerSoloPaths(): List<String>
 
     @Query("SELECT * FROM images WHERE state = 'QUARANTINED' ORDER BY score ASC")
     fun observeQuarantined(): Flow<List<ImageEntry>>
@@ -78,3 +84,18 @@ interface LabelDao {
 }
 
 data class LabelCount(val junk: Boolean, val count: Int)
+
+@Dao
+interface OwnerFaceDao {
+    @Insert
+    suspend fun insertAll(faces: List<OwnerFace>)
+
+    @Query("SELECT * FROM owner_faces")
+    suspend fun all(): List<OwnerFace>
+
+    @Query("SELECT COUNT(*) FROM owner_faces")
+    fun observeCount(): Flow<Int>
+
+    @Query("DELETE FROM owner_faces")
+    suspend fun clear()
+}
