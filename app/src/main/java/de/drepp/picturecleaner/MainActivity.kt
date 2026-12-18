@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.drepp.picturecleaner.ui.EnrollDialog
 import de.drepp.picturecleaner.ui.MainViewModel
 import de.drepp.picturecleaner.ui.PermissionScreen
 import de.drepp.picturecleaner.ui.ProgressBlock
@@ -76,6 +77,9 @@ private fun App(vm: MainViewModel) {
     val quarantined by vm.quarantined.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val scanCamera by vm.scanCamera.collectAsStateWithLifecycle()
+    val ownerFaceCount by vm.ownerFaceCount.collectAsStateWithLifecycle()
+    val enrollCandidates by vm.enrollCandidates.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val busy = progress != null
@@ -104,11 +108,15 @@ private fun App(vm: MainViewModel) {
                     includeDocuments = includeDocuments,
                     scope = scope,
                     hasLockedChats = hasLockedChats,
+                    scanCamera = scanCamera,
+                    ownerFaceCount = ownerFaceCount,
                     busy = busy,
                     onThreshold = vm::setThreshold,
                     onIncludeDocuments = vm::setIncludeDocuments,
                     onIncludePrivate = vm::setIncludePrivate,
                     onIncludeSent = vm::setIncludeSent,
+                    onScanCamera = vm::setScanCamera,
+                    onEnroll = vm::enroll,
                     onScan = vm::scan,
                     onMove = { vm.moveCandidates(); tab = 1 },
                 )
@@ -123,5 +131,14 @@ private fun App(vm: MainViewModel) {
                 )
             }
         }
+    }
+
+    if (enrollCandidates.isNotEmpty()) {
+        EnrollDialog(
+            candidates = enrollCandidates,
+            busy = busy,
+            onConfirm = vm::confirmEnroll,
+            onCancel = vm::cancelEnroll,
+        )
     }
 }

@@ -33,6 +33,17 @@ You can also mark files as junk straight from your gallery: select them, tap
 **Share → Move to trash (Picture Cleaner)**. They go to quarantine and the model
 learns from them.
 
+### My solo selfies (optional)
+
+Turn on **Also treat my solo selfies in Camera as junk** to add your own solo
+selfies from `DCIM/Camera` to the candidates. Faces are detected on-device
+(ML Kit), and a face-embedding model checks identity. First the app teaches
+itself your face: it clusters the most frequent faces in your camera and asks
+which one is you. Then a camera photo becomes a candidate only when it has
+**exactly one face and that face is yours** — photos with other people are left
+alone. It all runs on the phone. (This needs the face model `face.onnx`; builds
+without it simply hide the feature.)
+
 ### What is never touched
 
 - `DCIM/Camera` and screenshots are not scanned. Camera photos are only used
@@ -128,3 +139,10 @@ research purposes only**. Read it before you use or redistribute the app. If
 you need different terms, swap the model in `calibration/` for an openly
 licensed CLIP model and rerun the export. Apple is not affiliated with this
 project and does not endorse it.
+
+The face model `app/src/main/assets/face.onnx` (solo-selfie feature) is exported
+by `calibration/export_face.py` from
+[facenet-pytorch](https://github.com/timesler/facenet-pytorch)'s
+InceptionResnetV1 (`vggface2`), which is under the **MIT License** — no extra
+restriction beyond MIT. On-device face detection uses Google ML Kit (free,
+bundled, runs offline).

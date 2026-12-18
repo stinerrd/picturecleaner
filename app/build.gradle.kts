@@ -70,6 +70,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    // Детекция лиц на устройстве, оффлайн (bundled-модель, без Play Services).
+    implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("io.coil-kt:coil-video:2.6.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")

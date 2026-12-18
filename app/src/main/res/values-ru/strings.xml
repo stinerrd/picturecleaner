@@ -60,4 +60,21 @@
     <string name="share_no_access">Сначала открой «Чистку картинок» и выдай доступ к файлам</string>
     <string name="share_nothing">Нет файлов</string>
     <string name="share_excluded">пропущено из закрытых/отправленных: %1$d</string>
+
+    <string name="progress_enroll">Ищу твоё лицо</string>
+    <string name="progress_selfies">Мои сольные селфи</string>
+
+    <string name="selfie_switch">Мои сольные селфи из Камеры — тоже мусор</string>
+    <string name="selfie_hint">Только фото из DCIM/Camera, где ровно одно лицо и оно твоё. Фото с другими людьми не трогаются.</string>
+    <string name="selfie_enroll_button">Запомнить моё лицо</string>
+    <string name="selfie_reenroll_button">Перезапомнить лицо</string>
+    <string name="selfie_enrolled">Лицо задано (образцов: %1$d). Сольные селфи попадут в кандидаты после проверки.</string>
+    <string name="selfie_not_enrolled">Покажи приложению своё лицо: оно наберёт частые лица из камеры и спросит, какое из них ты.</string>
+    <string name="enroll_title">Какое из них ты?</string>
+    <string name="enroll_text">Выбери фото себя. Тап — отметить, потом подтверди.</string>
+    <string name="enroll_faces_count">фото: %1$d</string>
+    <string name="enroll_confirm">Это я</string>
+    <string name="enroll_none">Частого лица в камере не нашлось.</string>
+    <string name="enroll_done">Лицо сохранено, образцов: %1$d.</string>
+    <string name="selfie_model_missing">Модель лица не вшита в эту сборку. Пересобери с моделью, чтобы включить селфи.</string>
 </resources>

@@ -15,6 +15,12 @@ data class ImageEntry(
     val score: Float,
     val state: ImageState,
     val embedding: ByteArray? = null,
+    /**
+     * Сольное селфи владельца из DCIM/Camera: ровно одно лицо и оно моё.
+     * Такие записи — кандидаты по лицевому правилу, не по CLIP-баллу, и в
+     * эталоны «оставить» не идут.
+     */
+    val ownerSolo: Boolean = false,
 )
 
 data class ScoreRow(val score: Float, val sizeBytes: Long)
@@ -29,4 +35,15 @@ data class Label(
     val embedding: ByteArray,
     val junk: Boolean,
     val decidedAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Эталонное лицо владельца («это я»), зачисленное из частых лиц камеры.
+ * Хранится эмбеддинг MobileFaceNet (нормированный, little-endian).
+ * Таких записей несколько — разные ракурсы/освещение дают лучший порог.
+ */
+@Entity(tableName = "owner_faces")
+data class OwnerFace(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val embedding: ByteArray,
 )

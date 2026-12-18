@@ -60,4 +60,21 @@
     <string name="share_no_access">Öffne zuerst „Bilder aufräumen“ und erlaube den Dateizugriff</string>
     <string name="share_nothing">Keine Dateien</string>
     <string name="share_excluded">übersprungen aus gesperrten Chats/Gesendetem: %1$d</string>
+
+    <string name="progress_enroll">Suche dein Gesicht</string>
+    <string name="progress_selfies">Meine Solo-Selfies</string>
+
+    <string name="selfie_switch">Meine Solo-Selfies aus der Kamera auch als Müll</string>
+    <string name="selfie_hint">Nur Fotos aus DCIM/Camera mit genau einem Gesicht — deinem. Fotos mit anderen Personen bleiben unberührt.</string>
+    <string name="selfie_enroll_button">Mein Gesicht anlernen</string>
+    <string name="selfie_reenroll_button">Gesicht neu anlernen</string>
+    <string name="selfie_enrolled">Gesicht festgelegt (%1$d Proben). Solo-Selfies kommen nach einer Prüfung zu den Kandidaten.</string>
+    <string name="selfie_not_enrolled">Zeig der App dein Gesicht: sie sammelt die häufigsten Gesichter aus der Kamera und fragt, welches du bist.</string>
+    <string name="enroll_title">Welches bist du?</string>
+    <string name="enroll_text">Wähle die Fotos von dir. Tippen zum Markieren, dann bestätigen.</string>
+    <string name="enroll_faces_count">%1$d Fotos</string>
+    <string name="enroll_confirm">Das bin ich</string>
+    <string name="enroll_none">Kein häufiges Gesicht in der Kamera gefunden.</string>
+    <string name="enroll_done">Gesicht gespeichert: %1$d Proben.</string>
+    <string name="selfie_model_missing">Das Gesichtsmodell ist in diesem Build nicht enthalten. Baue mit Modell neu, um Selfies zu nutzen.</string>
 </resources>
