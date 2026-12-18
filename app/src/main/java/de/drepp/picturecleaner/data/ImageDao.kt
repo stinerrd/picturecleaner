@@ -99,3 +99,16 @@ interface OwnerFaceDao {
     @Query("DELETE FROM owner_faces")
     suspend fun clear()
 }
+
+@Dao
+interface CheckedPhotoDao {
+    /** Путь → mtime уже проверенных не-сольных фото камеры. */
+    @Query("SELECT path, modifiedAt FROM checked_photos")
+    suspend fun all(): List<CheckedPhoto>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(rows: List<CheckedPhoto>)
+
+    @Query("DELETE FROM checked_photos")
+    suspend fun clear()
+}

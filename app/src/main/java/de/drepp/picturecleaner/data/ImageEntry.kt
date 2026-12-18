@@ -47,3 +47,16 @@ data class OwnerFace(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val embedding: ByteArray,
 )
+
+/**
+ * Фото из DCIM/Camera, уже прогнанное через детекцию лиц и признанное НЕ
+ * сольным селфи владельца (лиц не одно или лицо чужое). Чтобы повторный скан
+ * не гонял ML Kit + ONNX по тем же файлам, храним путь и mtime: при повторной
+ * проверке такое фото пропускается, пока его mtime не изменился.
+ * Сольные селфи сюда не пишутся — они лежат в `images` с ownerSolo = true.
+ */
+@Entity(tableName = "checked_photos")
+data class CheckedPhoto(
+    @PrimaryKey val path: String,
+    val modifiedAt: Long,
+)

@@ -7,11 +7,12 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ImageEntry::class, Label::class, OwnerFace::class], version = 3)
+@Database(entities = [ImageEntry::class, Label::class, OwnerFace::class, CheckedPhoto::class], version = 4)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun images(): ImageDao
     abstract fun labels(): LabelDao
     abstract fun ownerFaces(): OwnerFaceDao
+    abstract fun checkedPhotos(): CheckedPhotoDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -36,9 +37,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS checked_photos (path TEXT NOT NULL, " +
+                        "modifiedAt INTEGER NOT NULL, PRIMARY KEY(path))",
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "picturecleaner.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build().also { instance = it }
         }
     }

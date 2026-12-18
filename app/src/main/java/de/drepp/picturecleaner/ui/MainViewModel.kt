@@ -19,6 +19,7 @@ import de.drepp.picturecleaner.classify.Scoring
 import de.drepp.picturecleaner.classify.toBytes
 import de.drepp.picturecleaner.classify.toFloats
 import de.drepp.picturecleaner.data.AppDatabase
+import de.drepp.picturecleaner.data.CheckedPhoto
 import de.drepp.picturecleaner.data.ImageEntry
 import de.drepp.picturecleaner.data.ImageState
 import de.drepp.picturecleaner.data.Label
@@ -57,6 +58,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = db.images()
     private val labels = db.labels()
     private val ownerFaces = db.ownerFaces()
+    private val checkedPhotos = db.checkedPhotos()
     private val quarantine = Quarantine(app)
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val scoring = Scoring.get(app)
@@ -153,6 +155,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmEnroll(ids: Set<Int>) = runBusy {
         val chosen = pendingClusters.filterIndexed { i, _ -> i in ids }
         ownerFaces.clear()
+        // Новые эталоны — прежние вердикты «не я» могли стать «я». Сбрасываем
+        // кэш проверенных, чтобы следующий скан пересмотрел всю камеру.
+        checkedPhotos.clear()
         val stored = chosen.flatMap { cluster ->
             (listOf(cluster.medoid) + cluster.members).distinct().take(OWNER_FACES_PER_CLUSTER)
                 .map { OwnerFace(embedding = it.toBytes()) }
@@ -253,18 +258,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val owners = ownerFaces.all()
         if (owners.isEmpty()) return emptySet()
         val known = dao.knownPaths().toHashSet()
-        val photos = Sources.listCameraPhotos().filter { it.path !in known }
+        // Уже проверенные не-сольные фото: путь → mtime. Пропускаем, пока файл
+        // не изменился, чтобы повторный скан не гонял ML Kit + ONNX впустую.
+        val checked = checkedPhotos.all().associate { it.path to it.modifiedAt }
+        val photos = Sources.listCameraPhotos().filter {
+            it.path !in known && checked[it.path] != it.lastModified()
+        }
         if (photos.isEmpty()) return dao.ownerSoloPaths().toHashSet()
 
         val solo = mutableListOf<File>()
+        val rejected = mutableListOf<CheckedPhoto>()
         Faces(getApplication()).use { faces ->
             photos.forEachIndexed { i, file ->
                 progress.value = Progress(R.string.progress_selfies, i, photos.size)
                 if (runCatching { faces.verdict(file, owners, selfieThreshold) }.getOrNull() == FaceVerdict.OWNER_SOLO) {
                     solo += file
+                } else {
+                    rejected += CheckedPhoto(file.path, file.lastModified())
                 }
             }
         }
+        if (rejected.isNotEmpty()) checkedPhotos.upsertAll(rejected)
         if (solo.isNotEmpty()) {
             ClipClassifier(getApplication()).use { classifier ->
                 solo.chunked(BATCH).forEach { batch ->
@@ -298,6 +312,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             dao.delete(entry.id)
             labels.delete(entry.originalPath)
         }
+        // Забываем кэш проверенных: при повторном включении камера сканится заново.
+        checkedPhotos.clear()
         getApplication<Application>().imageLoader.diskCache?.clear()
         getApplication<Application>().imageLoader.memoryCache?.clear()
     }
