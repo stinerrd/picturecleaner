@@ -87,7 +87,10 @@ export JAVA_HOME=/path/to/jdk-17
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The model files are committed, so torch is not needed for building.
+The CLIP model files are committed, so torch is not needed to build the core
+app. The face model `app/src/main/assets/face.onnx` (solo-selfie feature) is
+**not** committed (90 MB); build it with `calibration/export_face.py` to enable
+selfies. Without it the app builds and runs, but the selfie feature is hidden.
 
 ### Regenerating the model
 

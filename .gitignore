@@ -2,6 +2,8 @@
 build/
 local.properties
 *.apk
+# Модель лиц (90 МБ) не в git — собирается calibration/export_face.py.
+app/src/main/assets/face.onnx
 calibration/data/
 calibration/.venv/
 calibration/out/
